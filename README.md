@@ -3,7 +3,7 @@
 <!-- modjolt:generated start -->
 <img src="images/modjolt-mark.png" alt="ModJolt" width="160">
 
-**Official ModJolt mod.** Not endorsed by Atuin's maintainers.
+**Official [ModJolt](https://github.com/modjolt/modjolt) mod.** ModJolt: you describe the feature you want in an app, Claude Code builds it, and ModJolt keeps it working when the app updates. Not endorsed by Atuin's maintainers.
 
 ![A terminal: Atuin history holds git status, docker compose up -d, git commit, ls -la, git push origin main and make test. With up_arrow_inline = true in zsh, typing git and pressing Up fills the command line with git push origin main, then git commit, then git status; Down steps back to git push and then to the typed git. No full-screen search opens.](images/up-inline.png)
 
