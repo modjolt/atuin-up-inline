@@ -1,0 +1,1 @@
+up_arrow_inline = true in atuin's config: the up arrow steps through Atuin history on the command line itself, like the shell's own history (prefix = text before the cursor, Down steps back to what you typed), instead of opening the full-screen search; zsh and bash

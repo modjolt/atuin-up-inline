@@ -1,0 +1,342 @@
+diff --git a/crates/atuin-client/config.toml b/crates/atuin-client/config.toml
+index 69083d1dca3cc9839168948236c43d9518e9f8c5..ca4ce0d3c45edf459f070e173a857dff0d10a1b0 100644
+--- a/crates/atuin-client/config.toml
++++ b/crates/atuin-client/config.toml
+@@ -35,6 +35,10 @@
+ # bind_ctrl_r = true
+ # bind_up_arrow = true
+ 
++## zsh and bash only: the up arrow steps through history on the command line,
++## like the shell's own history, instead of opening interactive search
++# up_arrow_inline = false
++
+ ## whether `atuin init` binds ctrl-t to `atuin resume`. only applies when
+ ## `threads.enabled` is true.
+ # bind_ai_resume = true
+diff --git a/crates/atuin-client/src/settings.rs b/crates/atuin-client/src/settings.rs
+index 566cd19e2e36159f86bee2620e22f807098bae46..cbcc851932b890212e77b2d709c54d089ce53c6f 100644
+--- a/crates/atuin-client/src/settings.rs
++++ b/crates/atuin-client/src/settings.rs
+@@ -1113,6 +1113,9 @@ pub struct Settings {
+     pub bind_ctrl_r: bool,
+     /// Whether `atuin init` binds the up arrow to search.
+     pub bind_up_arrow: bool,
++    /// Whether the bound up arrow steps through history on the command line itself (zsh and
++    /// bash), like the shell's own history, instead of opening the search UI. Down steps back.
++    pub up_arrow_inline: bool,
+     /// Whether `atuin init` binds ctrl-t to `atuin threads resume` in zsh, bash and fish.
+     ///
+     /// The binding applies only while `threads.enabled` is on.
+@@ -1790,6 +1793,7 @@ impl Settings {
+             .set_default("style", "compact")?
+             .set_default("bind_ctrl_r", true)?
+             .set_default("bind_up_arrow", true)?
++            .set_default("up_arrow_inline", false)?
+             .set_default("bind_ai_resume", true)?
+             .set_default("inline_height", 40)?
+             .set_default("show_preview", true)?
+diff --git a/crates/atuin/src/command/client/init.rs b/crates/atuin/src/command/client/init.rs
+index 53dce19f8036ff18d6adc056725938273de1acae..e1de11a9c24a868b8cc7c06554f0940a00594a05 100644
+--- a/crates/atuin/src/command/client/init.rs
++++ b/crates/atuin/src/command/client/init.rs
+@@ -222,6 +222,12 @@ impl Shell {
+ #[allow(clippy::struct_excessive_bools)]
+ struct StaticInitOptions<'a> {
+     pub enable_up_arrow: bool,
++    /// Bind the up and down arrows to step through history on the command line instead of
++    /// opening search (`up_arrow_inline`). Only used where `enable_up_arrow` is set.
++    pub up_arrow_inline: bool,
++    /// The `--filter-mode` value for inline up-arrow lookups, from
++    /// `filter_mode_shell_up_key_binding`. `None` uses the default filter mode.
++    pub inline_filter_mode: Option<String>,
+     pub enable_ctrl_r: bool,
+     /// Bind ctrl-t to `atuin threads resume`, which replaces the shell's own binding on that key.
+     /// The widgets are defined either way.
+@@ -260,6 +266,11 @@ impl Cmd {
+         let keys = self.keys.bound(settings, self.shell);
+         StaticInitOptions {
+             enable_up_arrow: keys.up_arrow,
++            up_arrow_inline: settings.up_arrow_inline,
++            inline_filter_mode: settings
++                .filter_mode_shell_up_key_binding
++                .and_then(|mode| clap::ValueEnum::to_possible_value(&mode))
++                .map(|value| value.get_name().to_string()),
+             enable_ctrl_r: keys.ctrl_r,
+             enable_ai_resume: keys.ai_resume,
+             tmux: &settings.tmux,
+diff --git a/crates/atuin/src/command/client/init/bash.rs b/crates/atuin/src/command/client/init/bash.rs
+index 29b35db62b336bd2849af194f257b09be7f4bea2..6a1e0718ad6cadc90c0085b3959bdb971fabe474 100644
+--- a/crates/atuin/src/command/client/init/bash.rs
++++ b/crates/atuin/src/command/client/init/bash.rs
+@@ -40,6 +40,12 @@ fn write_static_init<W: Write>(writer: &mut W, options: &StaticInitOptions<'_>)
+     write_tmux_config(writer, options.tmux)?;
+     writeln!(writer, "__atuin_bind_ctrl_r={bind_ctrl_r}")?;
+     writeln!(writer, "__atuin_bind_up_arrow={bind_up_arrow}")?;
++    if bind_up_arrow && options.up_arrow_inline {
++        writeln!(writer, "__atuin_bind_up_inline=true")?;
++        if let Some(mode) = &options.inline_filter_mode {
++            writeln!(writer, "__atuin_inline_filter_mode='{mode}'")?;
++        }
++    }
+     writeln!(writer, "__atuin_bind_ai_resume={bind_ai_resume}")?;
+     writeln!(writer, "{}", BASH.main)?;
+ 
+diff --git a/crates/atuin/src/command/client/init/zsh.rs b/crates/atuin/src/command/client/init/zsh.rs
+index b901c399eeb0091c4cfb32df969cbf086fe70a75..7cb646a03505cf23f1fcb0e6eef8b47de6b1aa0b 100644
+--- a/crates/atuin/src/command/client/init/zsh.rs
++++ b/crates/atuin/src/command/client/init/zsh.rs
+@@ -31,7 +31,27 @@ bindkey -M vicmd 'k' atuin-up-search-vicmd";
+         if options.enable_ctrl_r {
+             println!("{BIND_CTRL_R}");
+         }
+-        if options.enable_up_arrow {
++        const BIND_UP_INLINE: &str = r"bindkey -M emacs '^[[A' atuin-up-inline
++bindkey -M viins '^[[A' atuin-up-inline
++bindkey -M vicmd '^[[A' atuin-up-inline
++bindkey -M emacs '^[OA' atuin-up-inline
++bindkey -M viins '^[OA' atuin-up-inline
++bindkey -M vicmd '^[OA' atuin-up-inline
++bindkey -M vicmd 'k' atuin-up-inline
++bindkey -M emacs '^[[B' atuin-down-inline
++bindkey -M viins '^[[B' atuin-down-inline
++bindkey -M vicmd '^[[B' atuin-down-inline
++bindkey -M emacs '^[OB' atuin-down-inline
++bindkey -M viins '^[OB' atuin-down-inline
++bindkey -M vicmd '^[OB' atuin-down-inline
++bindkey -M vicmd 'j' atuin-down-inline";
++
++        if options.enable_up_arrow && options.up_arrow_inline {
++            if let Some(mode) = &options.inline_filter_mode {
++                println!("__atuin_inline_filter_mode='{mode}'");
++            }
++            println!("{BIND_UP_INLINE}");
++        } else if options.enable_up_arrow {
+             println!("{BIND_UP_ARROW}");
+         }
+ 
+diff --git a/crates/atuin/src/shell/atuin.bash b/crates/atuin/src/shell/atuin.bash
+index b7c7e3a400f77a57a53616521b38283020fe831a..68c35a242971ceba27bd5e1b3be6d9e0368b6db5 100644
+--- a/crates/atuin/src/shell/atuin.bash
++++ b/crates/atuin/src/shell/atuin.bash
+@@ -101,6 +101,7 @@ __atuin_preexec() {
+ 
+ __atuin_precmd() {
+     local EXIT=$? __atuin_precmd_time=${EPOCHREALTIME-}
++    __atuin_inline_offset=-1
+ 
+     [[ ! $ATUIN_HISTORY_ID ]] && return 0
+ 
+@@ -777,6 +778,8 @@ atuin-bind() {
+         atuin-up-search-emacs) command=${2/#"$widget"/__atuin_history --shell-up-key-binding --keymap-mode=emacs} ;;
+         atuin-up-search-viins) command=${2/#"$widget"/__atuin_history --shell-up-key-binding --keymap-mode=vim-insert} ;;
+         atuin-up-search-vicmd) command=${2/#"$widget"/__atuin_history --shell-up-key-binding --keymap-mode=vim-normal} ;;
++        atuin-up-inline)       command=${2/#"$widget"/__atuin_up_inline} ;;
++        atuin-down-inline)     command=${2/#"$widget"/__atuin_down_inline} ;;
+         atuin-ai-resume)       command=${2/#"$widget"/__atuin_ai_resume} ;;
+         atuin-ai-resume-emacs) command=${2/#"$widget"/__atuin_ai_resume --keymap-mode=emacs} ;;
+         atuin-ai-resume-viins) command=${2/#"$widget"/__atuin_ai_resume --keymap-mode=vim-insert} ;;
+@@ -799,8 +802,73 @@ if [[ $__atuin_bind_ctrl_r == true ]]; then
+     atuin-bind -m vi-command '/'    atuin-search-emacs
+ fi
+ 
++# Inline up arrow (`up_arrow_inline = true`): Up and Down step through Atuin's
++# history on the command line itself, the way the shell's own history does,
++# instead of opening the search UI. The text before the cursor when you first
++# press Up is the prefix that every result starts with; Down past the newest
++# result gives back what you had typed. It needs READLINE_LINE (bash >= 4 or
++# ble.sh); older bash keeps the search UI on Up.
++__atuin_inline_offset=-1
++__atuin_inline_prefix=""
++__atuin_inline_typed=""
++__atuin_inline_shown=""
++
++__atuin_inline_fetch() {
++    # shellcheck disable=SC2154
++    ATUIN_SHELL=bash ATUIN_QUERY=$__atuin_inline_prefix atuin search --cmd-only --limit 1 --offset "$1" \
++        --search-mode prefix ${__atuin_inline_filter_mode:+--filter-mode "$__atuin_inline_filter_mode"} 2>/dev/null
++}
++
++__atuin_inline_show() {
++    __atuin_inline_offset=$1
++    READLINE_LINE=$2
++    READLINE_POINT=${#READLINE_LINE}
++    __atuin_inline_shown=$READLINE_LINE
++}
++
++__atuin_up_inline() {
++    if ((__atuin_inline_offset < 0)) || [[ $READLINE_LINE != "$__atuin_inline_shown" ]]; then
++        __atuin_inline_prefix=${READLINE_LINE:0:READLINE_POINT}
++        __atuin_inline_typed=$READLINE_LINE
++        __atuin_inline_offset=-1
++    fi
++    local cmd
++    cmd=$(__atuin_inline_fetch "$((__atuin_inline_offset + 1))")
++    [[ -n $cmd ]] || return 0
++    __atuin_inline_show "$((__atuin_inline_offset + 1))" "$cmd"
++}
++
++__atuin_down_inline() {
++    if ((__atuin_inline_offset < 0)) || [[ $READLINE_LINE != "$__atuin_inline_shown" ]]; then
++        return 0
++    fi
++    if ((__atuin_inline_offset == 0)); then
++        __atuin_inline_show -1 "$__atuin_inline_typed"
++        return 0
++    fi
++    local cmd
++    cmd=$(__atuin_inline_fetch "$((__atuin_inline_offset - 1))")
++    __atuin_inline_show "$((__atuin_inline_offset - 1))" "$cmd"
++}
++
+ # shellcheck disable=SC2154
+-if [[ $__atuin_bind_up_arrow == true ]]; then
++if [[ $__atuin_bind_up_arrow == true && ${__atuin_bind_up_inline-} == true ]] &&
++    { [[ ${BLE_VERSION-} ]] || ((BASH_VERSINFO[0] >= 4)); }; then
++    atuin-bind -m emacs      '\e[A' atuin-up-inline
++    atuin-bind -m emacs      '\eOA' atuin-up-inline
++    atuin-bind -m vi-insert  '\e[A' atuin-up-inline
++    atuin-bind -m vi-insert  '\eOA' atuin-up-inline
++    atuin-bind -m vi-command '\e[A' atuin-up-inline
++    atuin-bind -m vi-command '\eOA' atuin-up-inline
++    atuin-bind -m vi-command 'k'    atuin-up-inline
++    atuin-bind -m emacs      '\e[B' atuin-down-inline
++    atuin-bind -m emacs      '\eOB' atuin-down-inline
++    atuin-bind -m vi-insert  '\e[B' atuin-down-inline
++    atuin-bind -m vi-insert  '\eOB' atuin-down-inline
++    atuin-bind -m vi-command '\e[B' atuin-down-inline
++    atuin-bind -m vi-command '\eOB' atuin-down-inline
++    atuin-bind -m vi-command 'j'    atuin-down-inline
++elif [[ $__atuin_bind_up_arrow == true ]]; then
+     atuin-bind -m emacs      '\e[A' atuin-up-search-emacs
+     atuin-bind -m emacs      '\eOA' atuin-up-search-emacs
+     atuin-bind -m vi-insert  '\e[A' atuin-up-search-viins
+diff --git a/crates/atuin/src/shell/atuin.zsh b/crates/atuin/src/shell/atuin.zsh
+index ef52b27fce0336929ae23bd80bd6ce506ddf1ce1..98113c0f5e720b3281f05c8950ff63abb4075248 100644
+--- a/crates/atuin/src/shell/atuin.zsh
++++ b/crates/atuin/src/shell/atuin.zsh
+@@ -89,6 +89,7 @@ _atuin_preexec() {
+ 
+ _atuin_precmd() {
+     local EXIT="$?" __atuin_precmd_time=${EPOCHREALTIME-}
++    __atuin_inline_offset=-1
+ 
+     [[ -z "${ATUIN_HISTORY_ID:-}" ]] && return 0
+ 
+@@ -239,6 +240,64 @@ _atuin_up_search_viins() {
+     _atuin_up_search --keymap-mode=vim-insert
+ }
+ 
++# Inline up arrow (`up_arrow_inline = true`): Up and Down step through Atuin's
++# history on the command line itself, the way the shell's own history does,
++# instead of opening the search UI. The text before the cursor when you first
++# press Up is the prefix that every result starts with; Down past the newest
++# result gives back what you had typed.
++__atuin_inline_offset=-1
++__atuin_inline_prefix=""
++__atuin_inline_typed=""
++__atuin_inline_shown=""
++
++__atuin_inline_fetch() {
++    ATUIN_SHELL=zsh ATUIN_QUERY=$__atuin_inline_prefix atuin search --cmd-only --limit 1 --offset "$1" \
++        --search-mode prefix ${__atuin_inline_filter_mode:+--filter-mode "$__atuin_inline_filter_mode"} 2>/dev/null
++}
++
++__atuin_inline_show() {
++    __atuin_inline_offset=$1
++    BUFFER=$2
++    CURSOR=${#BUFFER}
++    __atuin_inline_shown=$BUFFER
++}
++
++_atuin_up_inline() {
++    emulate -L zsh
++    # In a multi-line command, Up moves between its lines first
++    if [[ $BUFFER == *$'\n'* && $LBUFFER == *$'\n'* ]]; then
++        zle up-line
++        return
++    fi
++    if (( __atuin_inline_offset < 0 )) || [[ $BUFFER != "$__atuin_inline_shown" ]]; then
++        __atuin_inline_prefix=$LBUFFER
++        __atuin_inline_typed=$BUFFER
++        __atuin_inline_offset=-1
++    fi
++    local cmd
++    cmd=$(__atuin_inline_fetch $((__atuin_inline_offset + 1)))
++    if [[ -z $cmd ]]; then
++        zle beep
++        return 0
++    fi
++    __atuin_inline_show $((__atuin_inline_offset + 1)) "$cmd"
++}
++
++_atuin_down_inline() {
++    emulate -L zsh
++    if (( __atuin_inline_offset < 0 )) || [[ $BUFFER != "$__atuin_inline_shown" ]]; then
++        zle down-line-or-history
++        return
++    fi
++    if (( __atuin_inline_offset == 0 )); then
++        __atuin_inline_show -1 "$__atuin_inline_typed"
++        return 0
++    fi
++    local cmd
++    cmd=$(__atuin_inline_fetch $((__atuin_inline_offset - 1)))
++    __atuin_inline_show $((__atuin_inline_offset - 1)) "$cmd"
++}
++
+ # `atuin threads resume`: pick a captured AI coding-agent session. The result uses
+ # the same protocol as the history search: `__atuin_accept__:` runs it.
+ _atuin_ai_resume() {
+@@ -287,6 +346,8 @@ zle -N atuin-search-viins _atuin_search_viins
+ zle -N atuin-up-search _atuin_up_search
+ zle -N atuin-up-search-vicmd _atuin_up_search_vicmd
+ zle -N atuin-up-search-viins _atuin_up_search_viins
++zle -N atuin-up-inline _atuin_up_inline
++zle -N atuin-down-inline _atuin_down_inline
+ zle -N atuin-ai-resume _atuin_ai_resume
+ zle -N atuin-ai-resume-vicmd _atuin_ai_resume_vicmd
+ zle -N atuin-ai-resume-viins _atuin_ai_resume_viins
+diff --git a/docs/docs/configuration/config.md b/docs/docs/configuration/config.md
+index 6baa9138513f2b7124337d7100447dfa1325ce4d..fd63449e2b45ce8f116c8eb53f38a64c8e50e8e2 100644
+--- a/docs/docs/configuration/config.md
++++ b/docs/docs/configuration/config.md
+@@ -247,6 +247,18 @@ Whether `atuin init` binds ctrl-r and the up arrow to interactive search.
+ bind_up_arrow = false
+ ```
+ 
++### `up_arrow_inline`
++
++Default: `false`
++
++Zsh and Bash (4 or newer) only. When `true`, the up arrow steps through Atuin's history on the command line itself, the way the shell's own history does, instead of opening interactive search. Each press shows the next older command that starts with the text before the cursor; the down arrow steps back, and past the newest match it gives back what you had typed. Ctrl-r still opens interactive search.
++
++The lookups use [`filter_mode_shell_up_key_binding`](#filter_mode_shell_up_key_binding) if it is set. It only applies when the up arrow is bound (`bind_up_arrow`).
++
++```toml
++up_arrow_inline = true
++```
++
+ ### `bind_ai_resume`
+ 
+ Default: `true`
+diff --git a/docs/docs/configuration/key-binding.md b/docs/docs/configuration/key-binding.md
+index cb3fce40a6acad3c0b33b019b810e3580a7839b1..01505694377462215fd593b7159e19aac8afe06f 100644
+--- a/docs/docs/configuration/key-binding.md
++++ b/docs/docs/configuration/key-binding.md
+@@ -24,6 +24,16 @@ Set your config like this:
+ filter_mode_shell_up_key_binding = "directory" # or global, host, directory, etc
+ ```
+ 
++## Step through history inline
++
++If you would rather the up arrow behave like the shell's own history, filling in one command at a time on the command line instead of opening the search UI, set this in Zsh or Bash:
++
++```toml
++up_arrow_inline = true
++```
++
++Type the start of a command first to only step through commands that start with it. The down arrow steps back. See [`up_arrow_inline`](config.md#up_arrow_inline).
++
+ ## Disable up arrow
+ 
+ Our default up-arrow binding can be a bit contentious. Some people love it, some people hate it. Many people who found it a bit jarring at first have since come to love it, so give it a try!

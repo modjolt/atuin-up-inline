@@ -1,0 +1,120 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "up-inline",
+  "title": "up_arrow_inline = true in atuin's config: the up arrow steps through Atuin…",
+  "app": "atuinsh/atuin",
+  "upstream": "https://github.com/atuinsh/atuin",
+  "base": {
+    "ref": "v18.29.0",
+    "sha": "d57805f70157da858c3d7fb6644315cc7720f1dc"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "up-inline",
+      "run": "python3 \"$MODJOLT_CHECKS/inline.py\" zsh"
+    },
+    {
+      "name": "stock-unchanged",
+      "run": "python3 \"$MODJOLT_CHECKS/inline.py\" stock"
+    },
+    {
+      "name": "docs",
+      "run": "python3 \"$MODJOLT_CHECKS/inline.py\" docs"
+    }
+  ],
+  "files": [
+    "crates/atuin-client/config.toml",
+    "crates/atuin-client/src/settings.rs",
+    "crates/atuin/src/command/client/init.rs",
+    "crates/atuin/src/command/client/init/bash.rs",
+    "crates/atuin/src/command/client/init/zsh.rs",
+    "crates/atuin/src/shell/atuin.bash",
+    "crates/atuin/src/shell/atuin.zsh",
+    "docs/docs/configuration/config.md",
+    "docs/docs/configuration/key-binding.md"
+  ],
+  "checkChanges": [
+    {
+      "at": "2026-12-18T12:04:24.720Z",
+      "reason": "added a docs mode: the configuration reference and sample config describe up_arrow_inline; zsh and stock modes unchanged",
+      "files": [
+        "checks/inline.py changed"
+      ]
+    }
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "up-inline",
+      "docs"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "v18.29.0",
+      "commit": "d57805f70157da858c3d7fb6644315cc7720f1dc",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "date": "2026-12-18"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "v18.29.0",
+      "commit": "d57805f70157da858c3d7fb6644315cc7720f1dc",
+      "content": "cac534fb681f43825d4df0bc1d2632ff37b6f987b3c3a4cefcd66410c85a9370",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "up-inline",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        },
+        {
+          "name": "docs",
+          "role": "proof",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-18",
+      "exact": true
+    }
+  },
+  "setup": {
+    "build": "cargo build --offline --locked --bin atuin --target-dir \"$MODJOLT_BUILD/target\" && cp \"$MODJOLT_BUILD/target/debug/atuin\" \"$MODJOLT_BUILD/atuin\"",
+    "test": "cargo test --offline --locked --target-dir \"$MODJOLT_BUILD/target\" -p atuin-client settings",
+    "hints": [
+      "checks should run the built program: \"$MODJOLT_BUILD/target/release/<name>\""
+    ],
+    "install": "cargo fetch"
+  },
+  "hash": "cac534fb681f43825d4df0bc1d2632ff37b6f987b3c3a4cefcd66410c85a9370",
+  "listing": {
+    "description": "up_arrow_inline = true in atuin's config: the up arrow steps through Atuin…, for atuinsh/atuin v18.29.0. Community mod. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "atuin-mod",
+      "atuin",
+      "rust"
+    ]
+  }
+}

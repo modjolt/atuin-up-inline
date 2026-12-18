@@ -1,0 +1,16 @@
+{
+  "note": "Selected by the author for this page. A selection is not an approval: publishing needs the person's own approval of the exact plan, in their own terminal.",
+  "approved": [
+    {
+      "file": "evidence/up-inline.png",
+      "alt": "A terminal: Atuin history holds git status, docker compose up -d, git commit, ls -la, git push origin main and make test. With up_arrow_inline = true in zsh, typing git and pressing Up fills the comma",
+      "approved": true,
+      "size": 131590,
+      "sha256": "7ea98396c7c3e29bd680b2eebf2e77d4d3d2d16647f43b3ca3556b3816e5e055",
+      "record": {
+        "content": "cac534fb681f43825d4df0bc1d2632ff37b6f987b3c3a4cefcd66410c85a9370",
+        "date": "2026-12-18"
+      }
+    }
+  ]
+}
