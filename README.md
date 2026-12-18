@@ -9,6 +9,14 @@
 
 Keep Atuin's synced history and get the up arrow you are used to: with `up_arrow_inline = true`, Up fills the command line with the previous command, one at a time, the way zsh and bash do on their own, instead of opening the full-screen search. Type the start of a command first and Up only steps through commands that start with it; Down steps back, and past the newest match it gives back what you typed. Ctrl-r still opens Atuin's search. For [Atuin](https://github.com/atuinsh/atuin) 18.29.0, zsh and bash.
 
+**Get it.** A drop-in `atuin` 18.29.0 binary with this mod. On Linux x64:
+
+```bash
+curl -fsSL https://github.com/modjolt/atuin-up-inline/releases/download/v1/atuin-up-inline_linux_amd64.tar.gz | tar xz && ./atuin/atuin --version
+```
+
+Put `atuin/atuin` where your current `atuin` is, add `up_arrow_inline = true` to `~/.config/atuin/config.toml` and open a new shell. [All downloads](https://github.com/modjolt/atuin-up-inline/releases/latest): Linux x64 and ARM64, macOS Apple silicon and Intel.
+
 **Asked for in** [atuin #798](https://github.com/atuinsh/atuin/issues/798).
 
 ## Install
