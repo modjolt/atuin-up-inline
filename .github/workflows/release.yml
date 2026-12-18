@@ -44,12 +44,12 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           rustup target add ${{ matrix.target }}
           cargo build --release --locked --target ${{ matrix.target }} --bin atuin
-      - name: Atuin's own tests for the changed crates
+      - name: Atuin's own tests for the changed crates (debug build, as Atuin's CI runs them)
         if: matrix.tests
         working-directory: app
         run: |
-          cargo test --release --locked -p atuin-client
-          cargo test --release --locked -p atuin --bin atuin
+          cargo test --locked -p atuin-client
+          cargo test --locked -p atuin --bin atuin
       - name: The mod's own checks, with this build
         if: matrix.native
         run: |
